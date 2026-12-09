@@ -28,8 +28,20 @@ SRV="$1" PORT="$2" PROTO="$3" AUTH_FILE="$4"
   echo "ERROR: auth file not owned by invoking user" >&2; exit 1
 }
 
+# Keep the tunnel options in sync with the plain-sudo fallback in aws-connect.sh.
+#
+# --pull-filter ignore ping-restart / --ping-exit 60: the endpoint pushes
+#   ping-restart 20, which makes openvpn restart in place after a 20 s gap. A
+#   restart re-sends the single-use SAML assertion, gets AUTH_FAILED and dies
+#   anyway, so ride out gaps up to 60 s and then exit, letting aws-connect.sh
+#   reconnect with a fresh sign-in.
+# --mssfix 1360 mtu: keeps TCP segments inside a 1360-byte outer packet. Some
+#   hotspots and tethered links carry less than 1500 bytes and drop larger
+#   packets silently, which stalls TLS/SSH right after the handshake.
 exec "$DIR/openvpn" --config "$DIR/vpn.conf" --verb 3 \
-  --auth-nocache --inactive 3600 \
+  --auth-nocache \
+  --pull-filter ignore ping-restart --ping-exit 60 \
+  --mssfix 1360 mtu \
   --proto "$PROTO" --remote "$SRV" "$PORT" \
   --script-security 2 \
   --up "$DIR/vpn-updown.sh" --down "$DIR/vpn-updown.sh" --down-pre \

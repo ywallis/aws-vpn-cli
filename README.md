@@ -92,6 +92,36 @@ Bumping to a newer openvpn means dropping in a matching
    (tunneled to the box) and the script finishes bringing up the tunnel. It
    holds the foreground; `Ctrl-C` disconnects.
 
+On a desktop (a laptop running the script itself) skip the SSH forward: the
+script opens the sign-in in your browser on its own.
+
+### Staying connected
+
+When the tunnel drops (network change, suspend, a gap longer than 60 s), the
+script runs both phases again instead of exiting. The SAML assertion is
+single-use, so each reconnect needs a fresh sign-in:
+
+- **Desktop:** the browser opens by itself. While your IdP session is alive
+  (for Google, while you are signed in), the sign-in completes without a
+  click, so a reconnect takes a few seconds.
+- **Headless:** open <http://localhost:35001> again through the forward; it
+  always redirects to the current sign-in.
+
+Failed attempts are retried after 5 s, doubling up to 60 s. `Ctrl-C` stops.
+
+An unattended reconnect needs [passwordless activation](#passwordless-activation-optional):
+without it every reconnect runs `sudo` again, and once the sudo timestamp has
+expired (15 minutes by default) it stops at a password prompt.
+
+Two openvpn options make the tunnel itself sturdier than the profile's
+defaults (see `vpn-phase2.sh` for the details):
+
+- the pushed `ping-restart 20` is ignored in favour of `--ping-exit 60`, so a
+  short gap no longer costs a sign-in, and a long one exits cleanly for the
+  reconnect;
+- `--mssfix 1360 mtu` keeps TCP working on links with a smaller MTU (hotspots,
+  tethering), where full-size packets otherwise vanish and TLS/SSH stall.
+
 ### Clipboard over SSH (OSC 52)
 
 The script emits the SAML URL as an OSC 52 escape sequence, which most modern
@@ -169,6 +199,6 @@ tmux attach -t vpn        # view status; Ctrl-C inside disconnects the VPN
 tmux kill-session -t vpn  # disconnect and tear down
 ```
 
-Note: SAML requires interactive auth on every connect (the assertion is
-single-use), so this is start-on-demand — there is no unattended auto-connect
-or auto-reconnect.
+Note: SAML requires a sign-in on every connect (the assertion is single-use).
+On a headless box a reconnect therefore waits for you to open
+<http://localhost:35001> again; see [Staying connected](#staying-connected).
